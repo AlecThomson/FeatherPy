@@ -8,7 +8,7 @@ name = "FeatherPy"
 authors = [
   { name = "Alec Thomson", email = "alec.thomson@csiro.au" },
 ]
-description = "A python package to combine radio as"
+description = "Combine radio astronomy images in the Fourier domain"
 readme = "README.md"
 requires-python = ">=3.10"
 classifiers = [

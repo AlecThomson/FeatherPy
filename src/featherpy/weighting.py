@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
+from scipy import special, stats
 
 # Approximation of the standard normal distribution at 1 sigma
 # to use in sigmoid function (sigma -> k)
@@ -24,4 +24,6 @@ def sigmoid(x: NDArray[Any], x0: float = 0, k: float = 1) -> NDArray[Any]:
     Returns:
         NDArray: sigmoid values
     """
-    return 1 / (1 + np.exp(-k * (x - x0)))
+    # expit is the logistic function, without overflow for large |k (x - x0)|
+    values: NDArray[Any] = special.expit(k * (np.asarray(x) - x0))
+    return values

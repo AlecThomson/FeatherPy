@@ -12,9 +12,9 @@ from numpy.typing import NDArray
 from radio_beam import Beam
 from scipy import fft
 
-from featherpy import pseudovis, pseudovis_cli
+from featherpy import beams, pseudovis, pseudovis_cli, utils
+from featherpy.beams import gaussian_beam_ft
 from featherpy.pseudovis import (
-    gaussian_beam_ft,
     image_to_pseudo_visibilities,
     image_to_visibility_grid,
     make_sin_wcs,
@@ -33,8 +33,8 @@ def _lm_grid(wcs: WCS, n_pix: int) -> tuple[NDArray[Any], NDArray[Any]]:
 
 def _beam_covariance(beam: Beam) -> NDArray[Any]:
     """Covariance matrix (rad^2) of a Gaussian beam in (l, m)."""
-    s_maj = beam.major.to_value(u.rad) * pseudovis.FWHM_TO_SIGMA
-    s_min = beam.minor.to_value(u.rad) * pseudovis.FWHM_TO_SIGMA
+    s_maj = beam.major.to_value(u.rad) * beams.FWHM_TO_SIGMA
+    s_min = beam.minor.to_value(u.rad) * beams.FWHM_TO_SIGMA
     pa = beam.pa.to_value(u.rad)
     e_maj = np.array([np.sin(pa), np.cos(pa)])
     e_min = np.array([np.cos(pa), -np.sin(pa)])
@@ -170,7 +170,7 @@ def test_galactic_input_and_offset_phase_centre():
     wcs.wcs.cunit = ["deg", "deg"]
     world = wcs.pixel_to_world(*np.meshgrid(np.arange(n_pix), np.arange(n_pix)))
     offset = world.separation(source.galactic).to_value(u.rad)
-    cov_sigma = sd_beam.major.to_value(u.rad) * pseudovis.FWHM_TO_SIGMA
+    cov_sigma = sd_beam.major.to_value(u.rad) * beams.FWHM_TO_SIGMA
     image = flux / (2 * np.pi * cov_sigma**2) * np.exp(-0.5 * (offset / cov_sigma) ** 2)
     image = (image * u.Jy / u.sr).to(
         u.Jy / u.beam, equivalencies=u.beam_angular_area(sd_beam.sr)
@@ -205,7 +205,7 @@ def test_primary_beam_attenuation():
     )
     # Product of two Gaussians: analytic Fourier transform
     s2 = source_sigma.to_value(u.rad) ** 2
-    p2 = (pb_fwhm.to_value(u.rad) * pseudovis.FWHM_TO_SIGMA) ** 2
+    p2 = (pb_fwhm.to_value(u.rad) * beams.FWHM_TO_SIGMA) ** 2
     r2 = source_lm[0] ** 2 + source_lm[1] ** 2
     amp = flux * p2 / (s2 + p2) * np.exp(-0.5 * r2 / (s2 + p2))
     sigma_prod2 = s2 * p2 / (s2 + p2)
@@ -267,7 +267,7 @@ def test_uv_range_errors():
         image_to_pseudo_visibilities(
             image, sd_beam, wcs, FREQ, phase_centre=CENTRE, pb_fwhm=12 * u.arcmin
         )
-    cutoff = pseudovis.beam_uv_cutoff(sd_beam, WAVELENGTH, 0.1)
+    cutoff = beams.beam_uv_cutoff(sd_beam, WAVELENGTH, 0.1)
     pvis = image_to_pseudo_visibilities(
         image, sd_beam, wcs, FREQ, phase_centre=CENTRE, uv_max=cutoff / 2
     )
@@ -280,9 +280,9 @@ def test_frequency_from_header():
     header["CTYPE3"] = "FREQ"
     header["CRVAL3"] = 1.4e3
     header["CUNIT3"] = "MHz"
-    assert pseudovis.frequency_from_header(header) == 1.4 * u.GHz
-    assert pseudovis.frequency_from_header(fits.Header({"RESTFRQ": 1e9})) == 1 * u.GHz
-    assert pseudovis.frequency_from_header(fits.Header()) is None
+    assert utils.frequency_from_header(header) == 1.4 * u.GHz
+    assert utils.frequency_from_header(fits.Header({"RESTFRQ": 1e9})) == 1 * u.GHz
+    assert utils.frequency_from_header(fits.Header()) is None
 
 
 def test_sd_fits_to_ms_roundtrip(tmp_path):

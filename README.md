@@ -48,7 +48,11 @@ Command line:
 
 ```
 $ featherpy -h
-usage: featherpy [-h] [-c FEATHER_CENTRE] [-s FEATHER_SIGMA] [-u OUTER_UV_CUT] [-lu LOW_RES_UNIT] [-hu HIGH_RES_UNIT] [-p] [-o] low_res_file high_res_file output_file frequency
+usage: featherpy [-h] -c FEATHER_CENTRE -s FEATHER_SIGMA [-u OUTER_UV_CUT]
+                 [-lu LOW_RES_UNIT] [-hu HIGH_RES_UNIT] [-f SCALING_FACTOR]
+                 [-p] [-o] [-d] [-b BEAM_THRESHOLD] [--padding PADDING]
+                 [--high-res-pb HIGH_RES_PB] [--pb-cutoff PB_CUTOFF]
+                 low_res_file high_res_file output_file [frequency]
 
 Feather two FITS files
 
@@ -56,23 +60,51 @@ positional arguments:
   low_res_file          Low resolution FITS file
   high_res_file         High resolution FITS file
   output_file           Output feathered FITS file
-  frequency             Frequency of the data in Hz
+  frequency             Frequency of the data in Hz. Read from the FITS
+                        headers if not given (default: None)
 
 options:
   -h, --help            show this help message and exit
-  -c FEATHER_CENTRE, --feather-centre FEATHER_CENTRE
-                        UV centre of the feathering function in meters (default: 0)
-  -s FEATHER_SIGMA, --feather-sigma FEATHER_SIGMA
-                        UV width of the feathering function in meters (default: 1)
-  -u OUTER_UV_CUT, --outer-uv-cut OUTER_UV_CUT
+  -c, --feather-centre FEATHER_CENTRE
+                        UV centre of the feathering function in meters. Should
+                        lie between the interferometer's shortest baseline and
+                        the single dish's diameter
+  -s, --feather-sigma FEATHER_SIGMA
+                        UV width of the feathering function in meters
+  -u, --outer-uv-cut OUTER_UV_CUT
                         Outer UV cut in meters (default: None)
-  -lu LOW_RES_UNIT, --low-res-unit LOW_RES_UNIT
-                        Unit of the low resolution data. Will try to read from BUNIT if not provided (default: None)
-  -hu HIGH_RES_UNIT, --high-res-unit HIGH_RES_UNIT
-                        Unit of the high resolution data. Will try to read from BUNIT if not provided (default: None)
+  -lu, --low-res-unit LOW_RES_UNIT
+                        Unit of the low resolution data. Will try to read from
+                        BUNIT if not provided (default: None)
+  -hu, --high-res-unit HIGH_RES_UNIT
+                        Unit of the high resolution data. Will try to read
+                        from BUNIT if not provided (default: None)
+  -f, --scaling-factor SCALING_FACTOR
+                        Scaling factor for the low resolution data. If not
+                        provided, it is fitted in the overlap region, tying
+                        the flux scale to the high resolution data; use 1 to
+                        keep the low resolution flux scale (default: None)
   -p, --do-feather-plot
                         Make a plot of the feathering (default: False)
-  -o, --overwrite       Overwrite the output file if it exists (default: False)
+  -o, --overwrite       Overwrite the output file if it exists (default:
+                        False)
+  -d, --skip-deconvolution
+                        Skip the deconvolution step (default: False)
+  -b, --beam-threshold BEAM_THRESHOLD
+                        Smallest low resolution beam response (in the uv-
+                        plane) that is deconvolved exactly; the data are
+                        rolled off beyond it (default: 0.1)
+  --padding PADDING     Padding of each side of the images before the FFT, as
+                        a fraction of their size (default: 0.5)
+  --high-res-pb HIGH_RES_PB
+                        Primary beam image on the high resolution grid. The
+                        high resolution image is taken to be primary beam
+                        corrected; both images are feathered as apparent sky
+                        and the result is primary beam corrected (default:
+                        None)
+  --pb-cutoff PB_CUTOFF
+                        Blank pixels where the primary beam is below this
+                        (default: 0.1)
 ```
 
 Python API:
@@ -100,25 +132,38 @@ assume that:
 
 - There is sufficient $uv$ overlap between the two images
 - The images are measured at the same frequency and with the same bandwidth
-- The images can be converted to units of Jy/sr
+- The images can be converted to units of Jy/sr (from Jy/beam, Jy/sr or
+  brightness temperature)
 
-I weight between in the images in the $uv$-plane using a logistic (sigmoid)
-function. You must specify both the mid-point of the overlap in $uv$ space as
-well as the 1$\sigma$ overlap (which I approximately convert to the right
-parameter of the logictic function).
+I weight between the images in the $uv$-plane using a logistic (sigmoid)
+function. You must specify both the mid-point of the overlap in $uv$ space and
+the 1$\sigma$ overlap (which I approximately convert to the slope of the
+logistic function). Choose a centre between the interferometer's shortest
+baseline and the single dish's diameter, several $\sigma$ above zero: the low
+resolution image should get all the weight at zero spacing (a warning is given
+if it gets less than 99%).
 
 Steps:
 
-- Regrid low resolution image to match high resolution
-- Convert low and high resolution images to Jy/sr
-- FFT the low-resolution image
-- Optionally apply an outer $uv$ cut to the low resolution FFT
-- Deconvolve the low-resolution FFT
-- FFT the high-resolution image
-- Calculate weights in the $uv$-plane
-- Combine image FFTs as a weighted sum
-- FFT back to the image domain
-- Convert feathered image to Jy/beam
+- Read both images; take the frequency from the headers if not given
+- Convert both images to Jy/sr
+- Regrid the low resolution image to match the high resolution image
+- Optionally (`--high-res-pb`) multiply both images by the interferometer
+  primary beam, so that they show the same (apparent) sky
+- Pad both images by reflection (`--padding`) to suppress edge effects
+- FFT both images
+- Deconvolve the low resolution beam where its response is at least
+  `--beam-threshold`, rolling off smoothly beyond rather than amplifying noise,
+  and reconvolve with the high resolution beam
+- Optionally apply an outer $uv$ cut to the low resolution data
+- Scale the low resolution data, by `--scaling-factor` or by a least-squares fit
+  in the overlap region (which ties the flux scale to the high resolution image)
+- Calculate weights in the $uv$-plane and combine the FFTs as a weighted sum
+- FFT back to the image domain and remove the padding
+- Optionally divide by the primary beam, and blank pixels that were blank in the
+  high resolution image (or below `--pb-cutoff`)
+- Convert the feathered image to Jy/beam, and write it with the high resolution
+  image's header
 
 ## Pseudo-visibilities for joint imaging
 

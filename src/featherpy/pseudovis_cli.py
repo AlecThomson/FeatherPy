@@ -11,7 +11,9 @@ from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from radio_beam import Beam
 
-from featherpy.pseudovis import DEFAULT_PB_FACTOR, parse_bunit, sd_fits_to_ms
+from featherpy.logger import setup_logging
+from featherpy.pseudovis import DEFAULT_PB_FACTOR, sd_fits_to_ms
+from featherpy.utils import parse_bunit
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -149,6 +151,7 @@ def _parse_phase_centre(values: list[str] | None) -> SkyCoord | None:
 def main() -> None:
     """Command line interface for featherpy-pseudovis."""
     args = get_parser().parse_args()
+    setup_logging()
 
     unit = u.Unit(args.unit) if args.unit is not None else None
     sd_rms = None
