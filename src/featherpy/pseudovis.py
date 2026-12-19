@@ -87,11 +87,6 @@ class PseudoVisibilities:
         return len(self.vis)
 
 
-# ---------------------------------------------------------------------------
-# Analytic beam models
-# ---------------------------------------------------------------------------
-
-
 def gaussian_primary_beam(
     l_dir: NDArray[np.float64],
     m_dir: NDArray[np.float64],
@@ -156,11 +151,6 @@ def primary_beam_uv_margin(
     sigma_l = fwhm_to_sigma(pb_fwhm).to_value(u.rad)
     sigma_uv = 1 / (2 * np.pi * sigma_l)
     return n_sigma * sigma_uv * wavelength.to(u.m)
-
-
-# ---------------------------------------------------------------------------
-# Gridding helpers
-# ---------------------------------------------------------------------------
 
 
 def make_sin_wcs(
@@ -255,11 +245,6 @@ def _footprint_radius(wcs: WCS, shape: tuple[int, int], centre: SkyCoord) -> u.Q
     )
     edges = wcs.pixel_to_world(edge_x, edge_y)
     return np.nanmax(centre.separation(edges)).to(u.deg)
-
-
-# ---------------------------------------------------------------------------
-# Main algorithm
-# ---------------------------------------------------------------------------
 
 
 def image_to_pseudo_visibilities(
@@ -524,11 +509,6 @@ def image_to_pseudo_visibilities(
     )
 
 
-# ---------------------------------------------------------------------------
-# Measurement Set I/O
-# ---------------------------------------------------------------------------
-
-
 def _import_casacore_tables() -> Any:
     """Import casacore.tables, which is an optional dependency."""
     try:
@@ -772,11 +752,6 @@ def write_measurement_set(
     with tables.table(f"{ms_path}::STATE", readonly=False, ack=False) as state:
         state.addrows(1)
         state.putcol("OBS_MODE", ["OBSERVE_TARGET#ON_SOURCE"])
-
-
-# ---------------------------------------------------------------------------
-# FITS pipeline
-# ---------------------------------------------------------------------------
 
 
 def sd_fits_to_ms(
