@@ -52,25 +52,14 @@ from reproject import reproject_interp
 from scipy import fft
 
 from featherpy.beams import (
-    FWHM_TO_SIGMA,
     beam_uv_cutoff,
     deconvolution_filter,
+    fwhm_to_sigma,
     gaussian_beam_ft,
 )
 from featherpy.exceptions import ShapeError, UnitError
 from featherpy.logger import logger
 from featherpy.utils import frequency_from_header, parse_bunit
-
-DEFAULT_PB_FACTOR = 1.13
-"""Default primary-beam FWHM in units of lambda / D (tapered aperture)."""
-
-MAX_GRID_SIZE = 16384
-"""Largest grid (per axis, after padding) that will be allocated."""
-
-CORRELATIONS = {
-    "linear": ((9, 12), ("X", "Y")),  # XX, YY
-    "circular": ((5, 8), ("R", "L")),  # RR, LL
-}
 
 
 @dataclass(frozen=True)
@@ -119,7 +108,7 @@ def gaussian_primary_beam(
         NDArray: Primary beam response (1 at the pointing centre)
     """
     radius = np.arcsin(np.clip(np.hypot(l_dir, m_dir), 0, 1))
-    sigma = fwhm.to_value(u.rad) * FWHM_TO_SIGMA
+    sigma = fwhm_to_sigma(fwhm).to_value(u.rad)
     response: NDArray[np.float64] = np.exp(-0.5 * (radius / sigma) ** 2)
     return response
 
@@ -127,14 +116,15 @@ def gaussian_primary_beam(
 def primary_beam_fwhm(
     dish_diameter: u.Quantity,
     frequency: u.Quantity,
-    factor: float = DEFAULT_PB_FACTOR,
+    factor: float = 1.13,
 ) -> u.Quantity:
     """Primary beam FWHM of a dish, ``factor * lambda / D``.
 
     Args:
         dish_diameter (u.Quantity): Diameter of the interferometer antennas
         frequency (u.Quantity): Observing frequency
-        factor (float, optional): FWHM in units of lambda / D. Defaults to 1.13.
+        factor (float, optional): FWHM in units of lambda / D. Defaults to 1.13,
+            typical of a tapered aperture.
 
     Returns:
         u.Quantity: FWHM (deg)
@@ -163,7 +153,7 @@ def primary_beam_uv_margin(
     Returns:
         u.Quantity: uv margin (m)
     """
-    sigma_l = pb_fwhm.to_value(u.rad) * FWHM_TO_SIGMA
+    sigma_l = fwhm_to_sigma(pb_fwhm).to_value(u.rad)
     sigma_uv = 1 / (2 * np.pi * sigma_l)
     return n_sigma * sigma_uv * wavelength.to(u.m)
 
@@ -287,6 +277,7 @@ def image_to_pseudo_visibilities(
     pixel_scale: u.Quantity | None = None,
     max_radius: u.Quantity | None = None,
     bandwidth: u.Quantity | None = None,
+    max_grid_size: int = 16384,
 ) -> PseudoVisibilities:
     """Convert a single-dish image into pseudo-visibilities.
 
@@ -320,6 +311,8 @@ def image_to_pseudo_visibilities(
             ``2 * pb_fwhm + 3 * beam major axis`` if a primary beam is given.
         bandwidth (u.Quantity | None, optional): Channel width to record.
             Defaults to 1 MHz.
+        max_grid_size (int, optional): Largest intermediate grid (pixels per
+            axis, after padding) that will be allocated. Defaults to 16384.
 
     Raises:
         UnitError: If the data cannot be converted to Jy/sr
@@ -400,7 +393,7 @@ def image_to_pseudo_visibilities(
 
     n_data = 2 * int(np.ceil(np.sin(radius) / np.deg2rad(pixel_scale.value))) + 1
     n_pix = int(fft.next_fast_len(int(np.ceil(n_data * padding))))
-    if n_pix > MAX_GRID_SIZE:
+    if n_pix > max_grid_size:
         msg = (
             f"Grid of {n_pix} pixels per axis is too large. Increase pixel_scale, "
             f"reduce padding, or set max_radius."
@@ -575,6 +568,31 @@ def _antenna_pairs(n_rows: int) -> tuple[int, NDArray[np.int32], NDArray[np.int3
     return n_ant, ant1[:n_rows].astype(np.int32), ant2[:n_rows].astype(np.int32)
 
 
+def _correlation_products(
+    correlations: Literal["linear", "circular"],
+) -> tuple[tuple[int, int], tuple[str, str]]:
+    """Measurement Set correlation types and feed receptors for a polarisation basis.
+
+    Args:
+        correlations (str): "linear" (XX, YY) or "circular" (RR, LL)
+
+    Raises:
+        ValueError: If the basis is not recognised
+
+    Returns:
+        tuple: Stokes enumeration (CORR_TYPE) of the two parallel hands, and
+            the two receptor names
+    """
+    products: dict[str, tuple[tuple[int, int], tuple[str, str]]] = {
+        "linear": ((9, 12), ("X", "Y")),  # XX, YY
+        "circular": ((5, 8), ("R", "L")),  # RR, LL
+    }
+    if correlations not in products:
+        msg = f"correlations must be 'linear' or 'circular' (got {correlations!r})"
+        raise ValueError(msg)
+    return products[correlations]
+
+
 def write_measurement_set(
     pseudo_vis: PseudoVisibilities,
     ms_path: Path,
@@ -612,7 +630,7 @@ def write_measurement_set(
             raise FileExistsError(msg)
         tables.tabledelete(str(ms_path), ack=False)
 
-    corr_types, receptors = CORRELATIONS[correlations]
+    corr_types, receptors = _correlation_products(correlations)
     n_corr = len(corr_types)
     n_rows = len(pseudo_vis)
     n_ant, ant1, ant2 = _antenna_pairs(n_rows)
@@ -769,7 +787,7 @@ def sd_fits_to_ms(
     template_ms: Path | None = None,
     int_dish_diameter: u.Quantity | None = None,
     pb_fwhm: u.Quantity | None = None,
-    pb_factor: float = DEFAULT_PB_FACTOR,
+    pb_factor: float | None = None,
     uv_max: u.Quantity | None = None,
     beam_threshold: float = 0.1,
     sd_rms: u.Quantity | None = None,
@@ -797,7 +815,8 @@ def sd_fits_to_ms(
             diameter, used to model the primary beam.
         pb_fwhm (u.Quantity | None, optional): Interferometer primary beam FWHM.
             Overrides ``int_dish_diameter``.
-        pb_factor (float, optional): Primary beam FWHM in units of lambda / D.
+        pb_factor (float | None, optional): Primary beam FWHM in units of
+            lambda / D. Defaults to that of :func:`primary_beam_fwhm`.
         uv_max (u.Quantity | None, optional): Largest uv-distance to sample.
         beam_threshold (float, optional): Smallest beam response to deconvolve.
         sd_rms (u.Quantity | None, optional): Single-dish image noise.
@@ -855,7 +874,11 @@ def sd_fits_to_ms(
         )
 
     if pb_fwhm is None and int_dish_diameter is not None:
-        pb_fwhm = primary_beam_fwhm(int_dish_diameter, frequency, pb_factor)
+        pb_fwhm = (
+            primary_beam_fwhm(int_dish_diameter, frequency)
+            if pb_factor is None
+            else primary_beam_fwhm(int_dish_diameter, frequency, pb_factor)
+        )
 
     wcs = WCS(header).celestial
     pseudo_vis = image_to_pseudo_visibilities(

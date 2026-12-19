@@ -8,9 +8,20 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import special, stats
 
-# Approximation of the standard normal distribution at 1 sigma
-# to use in sigmoid function (sigma -> k)
-ONE_STD = -1 * np.log((1 - stats.norm.cdf(1)) * 2)
+
+def sigmoid_slope(sigma: float) -> float:
+    """Growth rate of a sigmoid whose transition has the given width.
+
+    The slope is chosen so that the sigmoid rises from 0.5 to the value of the
+    standard normal CDF at 1 standard deviation over a distance ``sigma``.
+
+    Args:
+        sigma (float): Width of the transition (standard deviations)
+
+    Returns:
+        float: Growth rate ``k`` for :func:`sigmoid`
+    """
+    return float(-np.log((1 - stats.norm.cdf(1)) * 2) / sigma)
 
 
 def sigmoid(x: NDArray[Any], x0: float = 0, k: float = 1) -> NDArray[Any]:

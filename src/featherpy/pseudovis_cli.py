@@ -12,7 +12,7 @@ from astropy.io import fits
 from radio_beam import Beam
 
 from featherpy.logger import setup_logging
-from featherpy.pseudovis import DEFAULT_PB_FACTOR, sd_fits_to_ms
+from featherpy.pseudovis import sd_fits_to_ms
 from featherpy.utils import parse_bunit
 
 
@@ -67,8 +67,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pb-factor",
         type=float,
-        default=DEFAULT_PB_FACTOR,
-        help="Primary beam FWHM in units of lambda/D",
+        default=None,
+        help="Primary beam FWHM in units of lambda/D. If unset, 1.13 (a tapered aperture)",
     )
     parser.add_argument(
         "-u",

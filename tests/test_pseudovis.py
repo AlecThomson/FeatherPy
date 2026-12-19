@@ -20,10 +20,6 @@ from featherpy.pseudovis import (
     make_sin_wcs,
 )
 
-FREQ = 1.4 * u.GHz
-WAVELENGTH = FREQ.to(u.m, equivalencies=u.spectral())
-CENTRE = SkyCoord(150 * u.deg, -30 * u.deg, frame="fk5")
-
 
 def _lm_grid(wcs: WCS, n_pix: int) -> tuple[NDArray[Any], NDArray[Any]]:
     l_1d, m_1d = pseudovis._direction_cosines(wcs, n_pix)
@@ -33,8 +29,8 @@ def _lm_grid(wcs: WCS, n_pix: int) -> tuple[NDArray[Any], NDArray[Any]]:
 
 def _beam_covariance(beam: Beam) -> NDArray[Any]:
     """Covariance matrix (rad^2) of a Gaussian beam in (l, m)."""
-    s_maj = beam.major.to_value(u.rad) * beams.FWHM_TO_SIGMA
-    s_min = beam.minor.to_value(u.rad) * beams.FWHM_TO_SIGMA
+    s_maj = beams.fwhm_to_sigma(beam.major).to_value(u.rad)
+    s_min = beams.fwhm_to_sigma(beam.minor).to_value(u.rad)
     pa = beam.pa.to_value(u.rad)
     e_maj = np.array([np.sin(pa), np.cos(pa)])
     e_min = np.array([np.cos(pa), -np.sin(pa)])
@@ -63,13 +59,13 @@ def _gaussian_image(
 
 
 def _sd_image(
+    centre: SkyCoord,
     sd_beam: Beam,
     source_sigma: u.Quantity,
     source_lm: tuple[float, float],
     flux: float,
     n_pix: int = 256,
     pix: u.Quantity | None = None,
-    centre: SkyCoord = CENTRE,
 ) -> tuple[u.Quantity, WCS]:
     """Single-dish image (Jy/beam) of a Gaussian source on a SIN grid."""
     if pix is None:
@@ -81,10 +77,10 @@ def _sd_image(
     return image.to(u.Jy / u.beam, equivalencies=u.beam_angular_area(sd_beam.sr)), wcs
 
 
-def test_visibility_grid_matches_direct_dft():
+def test_visibility_grid_matches_direct_dft(phase_centre):
     rng = np.random.default_rng(42)
     n_pix = 16
-    wcs = make_sin_wcs(CENTRE, 2 * u.deg, n_pix)
+    wcs = make_sin_wcs(phase_centre, 2 * u.deg, n_pix)
     image = rng.normal(size=(n_pix, n_pix))
     grid, u_1d, v_1d = image_to_visibility_grid(image, wcs)
 
@@ -102,11 +98,11 @@ def test_visibility_grid_matches_direct_dft():
 
 
 @pytest.mark.parametrize("pa", [0, 30, 90, 135])
-def test_gaussian_beam_ft_matches_numerical_kernel(pa):
+def test_gaussian_beam_ft_matches_numerical_kernel(pa, phase_centre):
     beam = Beam(major=10 * u.arcmin, minor=4 * u.arcmin, pa=pa * u.deg)
     n_pix = 256
     pix = 0.5 * u.arcmin
-    wcs = make_sin_wcs(CENTRE, pix, n_pix)
+    wcs = make_sin_wcs(phase_centre, pix, n_pix)
     l_2d, m_2d = _lm_grid(wcs, n_pix)
     kernel = _gaussian_image(l_2d, m_2d, 1.0, (0, 0), _beam_covariance(beam))
     grid, u_1d, v_1d = image_to_visibility_grid(kernel, wcs)
@@ -124,15 +120,19 @@ def test_gaussian_beam_ft_matches_numerical_kernel(pa):
     np.testing.assert_allclose(rb_ft[close], analytic[close], rtol=0.02)
 
 
-def test_point_source_no_primary_beam():
+def test_point_source_no_primary_beam(frequency, wavelength, phase_centre):
     sd_beam = Beam(major=15 * u.arcmin, minor=11 * u.arcmin, pa=40 * u.deg)
     source_sigma = 1 * u.arcmin
     source_lm = (np.deg2rad(0.3), np.deg2rad(-0.2))
     flux = 2.5
-    image, wcs = _sd_image(sd_beam, source_sigma, source_lm, flux)
+    image, wcs = _sd_image(phase_centre, sd_beam, source_sigma, source_lm, flux)
 
     pvis = image_to_pseudo_visibilities(
-        sd_data=image, sd_beam=sd_beam, sd_wcs=wcs, frequency=FREQ, phase_centre=CENTRE
+        sd_data=image,
+        sd_beam=sd_beam,
+        sd_wcs=wcs,
+        frequency=frequency,
+        phase_centre=phase_centre,
     )
     assert len(pvis) > 50
     assert np.all(pvis.uvw[:, 2] == 0)
@@ -142,8 +142,8 @@ def test_point_source_no_primary_beam():
     q = np.hypot(uvw[:, 0], uvw[:, 1])
     assert q.max() <= pvis.uv_max.to_value(u.m) + 1e-9
 
-    u_l = uvw[:, 0] / WAVELENGTH.to_value(u.m)
-    v_l = uvw[:, 1] / WAVELENGTH.to_value(u.m)
+    u_l = uvw[:, 0] / wavelength.to_value(u.m)
+    v_l = uvw[:, 1] / wavelength.to_value(u.m)
     s = source_sigma.to_value(u.rad)
     expected = (
         flux
@@ -153,7 +153,7 @@ def test_point_source_no_primary_beam():
     np.testing.assert_allclose(pvis.vis, expected, atol=0.01 * flux)
 
 
-def test_galactic_input_and_offset_phase_centre():
+def test_galactic_input_and_offset_phase_centre(frequency, wavelength, phase_centre):
     """Regridding from a different frame and centre preserves the visibilities."""
     sd_beam = Beam(major=12 * u.arcmin)
     flux = 1.0
@@ -170,47 +170,53 @@ def test_galactic_input_and_offset_phase_centre():
     wcs.wcs.cunit = ["deg", "deg"]
     world = wcs.pixel_to_world(*np.meshgrid(np.arange(n_pix), np.arange(n_pix)))
     offset = world.separation(source.galactic).to_value(u.rad)
-    cov_sigma = sd_beam.major.to_value(u.rad) * beams.FWHM_TO_SIGMA
+    cov_sigma = beams.fwhm_to_sigma(sd_beam.major).to_value(u.rad)
     image = flux / (2 * np.pi * cov_sigma**2) * np.exp(-0.5 * (offset / cov_sigma) ** 2)
     image = (image * u.Jy / u.sr).to(
         u.Jy / u.beam, equivalencies=u.beam_angular_area(sd_beam.sr)
     )
 
     pvis = image_to_pseudo_visibilities(
-        sd_data=image, sd_beam=sd_beam, sd_wcs=wcs, frequency=FREQ, phase_centre=CENTRE
+        sd_data=image,
+        sd_beam=sd_beam,
+        sd_wcs=wcs,
+        frequency=frequency,
+        phase_centre=phase_centre,
     )
-    src = source.transform_to(CENTRE.skyoffset_frame())
+    src = source.transform_to(phase_centre.skyoffset_frame())
     l0 = np.sin(src.lon.to_value(u.rad)) * np.cos(src.lat.to_value(u.rad))
     m0 = np.sin(src.lat.to_value(u.rad))
-    uvw = pvis.uvw.to_value(u.m) / WAVELENGTH.to_value(u.m)
+    uvw = pvis.uvw.to_value(u.m) / wavelength.to_value(u.m)
     expected = flux * np.exp(2j * np.pi * (uvw[:, 0] * l0 + uvw[:, 1] * m0))
     np.testing.assert_allclose(pvis.vis, expected, atol=0.02 * flux)
 
 
-def test_primary_beam_attenuation():
+def test_primary_beam_attenuation(frequency, wavelength, phase_centre):
     sd_beam = Beam(major=10 * u.arcmin)
     source_sigma = 0.5 * u.arcmin
     pb_fwhm = 60 * u.arcmin
     source_lm = (np.deg2rad(0.4), np.deg2rad(0.1))
     flux = 1.0
-    image, wcs = _sd_image(sd_beam, source_sigma, source_lm, flux, n_pix=512)
+    image, wcs = _sd_image(
+        phase_centre, sd_beam, source_sigma, source_lm, flux, n_pix=512
+    )
 
     pvis = image_to_pseudo_visibilities(
         sd_data=image,
         sd_beam=sd_beam,
         sd_wcs=wcs,
-        frequency=FREQ,
-        phase_centre=CENTRE,
+        frequency=frequency,
+        phase_centre=phase_centre,
         pb_fwhm=pb_fwhm,
     )
     # Product of two Gaussians: analytic Fourier transform
     s2 = source_sigma.to_value(u.rad) ** 2
-    p2 = (pb_fwhm.to_value(u.rad) * beams.FWHM_TO_SIGMA) ** 2
+    p2 = beams.fwhm_to_sigma(pb_fwhm).to_value(u.rad) ** 2
     r2 = source_lm[0] ** 2 + source_lm[1] ** 2
     amp = flux * p2 / (s2 + p2) * np.exp(-0.5 * r2 / (s2 + p2))
     sigma_prod2 = s2 * p2 / (s2 + p2)
     centre = np.array(source_lm) * p2 / (s2 + p2)
-    uvw = pvis.uvw.to_value(u.m) / WAVELENGTH.to_value(u.m)
+    uvw = pvis.uvw.to_value(u.m) / wavelength.to_value(u.m)
     expected = (
         amp
         * np.exp(-2 * np.pi**2 * sigma_prod2 * (uvw[:, 0] ** 2 + uvw[:, 1] ** 2))
@@ -221,12 +227,12 @@ def test_primary_beam_attenuation():
 
 
 @pytest.mark.parametrize("pb_fwhm", [None, 40 * u.arcmin])
-def test_noise_weights_match_monte_carlo(pb_fwhm):
+def test_noise_weights_match_monte_carlo(pb_fwhm, frequency, phase_centre):
     rng = np.random.default_rng(1)
     sd_beam = Beam(major=8 * u.arcmin)
     n_pix = 128
     pix = sd_beam.major / 4
-    wcs = make_sin_wcs(CENTRE, pix, n_pix)
+    wcs = make_sin_wcs(phase_centre, pix, n_pix)
     l_2d, m_2d = _lm_grid(wcs, n_pix)
     kernel = _gaussian_image(l_2d, m_2d, 1.0, (0, 0), _beam_covariance(sd_beam))
     kernel_ft = fft.fft2(fft.ifftshift(kernel / kernel.sum()))
@@ -242,8 +248,8 @@ def test_noise_weights_match_monte_carlo(pb_fwhm):
             sd_data=noise * rms.unit,
             sd_beam=sd_beam,
             sd_wcs=wcs,
-            frequency=FREQ,
-            phase_centre=CENTRE,
+            frequency=frequency,
+            phase_centre=phase_centre,
             pb_fwhm=pb_fwhm,
             sd_rms=rms,
             beam_threshold=0.05,
@@ -259,17 +265,22 @@ def test_noise_weights_match_monte_carlo(pb_fwhm):
     assert np.all(pvis.weight[not_origin] <= 1 / pvis.sigma.to_value(u.Jy) ** 2)
 
 
-def test_uv_range_errors():
+def test_uv_range_errors(frequency, wavelength, phase_centre):
     sd_beam = Beam(major=15 * u.arcmin)
-    image, wcs = _sd_image(sd_beam, 1 * u.arcmin, (0, 0), 1.0)
+    image, wcs = _sd_image(phase_centre, sd_beam, 1 * u.arcmin, (0, 0), 1.0)
     # A primary beam as small as the single-dish beam leaves no usable uv-range
     with pytest.raises(ValueError, match="No usable uv-range"):
         image_to_pseudo_visibilities(
-            image, sd_beam, wcs, FREQ, phase_centre=CENTRE, pb_fwhm=12 * u.arcmin
+            image,
+            sd_beam,
+            wcs,
+            frequency,
+            phase_centre=phase_centre,
+            pb_fwhm=12 * u.arcmin,
         )
-    cutoff = beams.beam_uv_cutoff(sd_beam, WAVELENGTH, 0.1)
+    cutoff = beams.beam_uv_cutoff(sd_beam, wavelength, 0.1)
     pvis = image_to_pseudo_visibilities(
-        image, sd_beam, wcs, FREQ, phase_centre=CENTRE, uv_max=cutoff / 2
+        image, sd_beam, wcs, frequency, phase_centre=phase_centre, uv_max=cutoff / 2
     )
     assert pvis.uv_max == cutoff / 2
 
@@ -285,15 +296,17 @@ def test_frequency_from_header():
     assert utils.frequency_from_header(fits.Header()) is None
 
 
-def test_sd_fits_to_ms_roundtrip(tmp_path):
+def test_sd_fits_to_ms_roundtrip(tmp_path, frequency, phase_centre):
     tables = pytest.importorskip("casacore.tables")
     sd_beam = Beam(major=15 * u.arcmin)
-    image, wcs = _sd_image(sd_beam, 1 * u.arcmin, (0.002, -0.001), 3.0, n_pix=200)
-    image_k = image.to(u.K, equivalencies=sd_beam.jtok_equiv(FREQ))
+    image, wcs = _sd_image(
+        phase_centre, sd_beam, 1 * u.arcmin, (0.002, -0.001), 3.0, n_pix=200
+    )
+    image_k = image.to(u.K, equivalencies=sd_beam.jtok_equiv(frequency))
     header = wcs.to_header()
     header = sd_beam.attach_to_header(header)
     header["BUNIT"] = "K"
-    header["RESTFRQ"] = FREQ.to_value(u.Hz)
+    header["RESTFRQ"] = frequency.to_value(u.Hz)
     # Degenerate frequency and Stokes axes, as many FITS images have
     fits_file = tmp_path / "sd.fits"
     fits.writeto(fits_file, image_k.value[None, None], header)
@@ -302,7 +315,7 @@ def test_sd_fits_to_ms_roundtrip(tmp_path):
     pvis = pseudovis.sd_fits_to_ms(
         sd_file=fits_file,
         ms_path=ms_path,
-        phase_centre=CENTRE,
+        phase_centre=phase_centre,
         int_dish_diameter=4 * u.m,
         sd_rms=10 * u.mK,
     )
@@ -324,11 +337,11 @@ def test_sd_fits_to_ms_roundtrip(tmp_path):
     assert np.all(ant1 < ant2)
 
     with tables.table(f"{ms_path}::SPECTRAL_WINDOW", ack=False) as spw:
-        assert spw.getcol("CHAN_FREQ")[0, 0] == pytest.approx(FREQ.to_value(u.Hz))
+        assert spw.getcol("CHAN_FREQ")[0, 0] == pytest.approx(frequency.to_value(u.Hz))
     with tables.table(f"{ms_path}::POLARIZATION", ack=False) as pol:
         assert list(pol.getcol("CORR_TYPE")[0]) == [9, 12]
     centre = pseudovis.phase_centre_from_ms(ms_path)
-    assert centre.separation(CENTRE) < 1 * u.mas
+    assert centre.separation(phase_centre) < 1 * u.mas
 
 
 def test_parse_phase_centre():
@@ -343,10 +356,10 @@ def test_parse_phase_centre():
         assert coord.separation(deg) < 1 * u.mas
 
 
-def test_cli(tmp_path, monkeypatch):
+def test_cli(tmp_path, monkeypatch, frequency, phase_centre):
     tables = pytest.importorskip("casacore.tables")
     sd_beam = Beam(major=15 * u.arcmin)
-    image, wcs = _sd_image(sd_beam, 1 * u.arcmin, (0, 0), 1.0, n_pix=128)
+    image, wcs = _sd_image(phase_centre, sd_beam, 1 * u.arcmin, (0, 0), 1.0, n_pix=128)
     header = sd_beam.attach_to_header(wcs.to_header())
     header["BUNIT"] = "Jy/beam"
     fits_file = tmp_path / "sd.fits"
@@ -359,10 +372,10 @@ def test_cli(tmp_path, monkeypatch):
             str(fits_file),
             str(ms_path),
             "--frequency",
-            "1.4e9",
+            str(frequency.to_value(u.Hz)),
             "--phase-centre",
-            "150",
-            "-30",
+            str(phase_centre.ra.deg),
+            str(phase_centre.dec.deg),
             "--pb-fwhm",
             "60",
             "--sd-rms",

@@ -18,7 +18,7 @@ from featherpy.beams import beam_uv_cutoff, deconvolution_filter
 from featherpy.exceptions import ShapeError, UnitError
 from featherpy.logger import logger
 from featherpy.utils import frequency_from_header, parse_bunit
-from featherpy.weighting import ONE_STD, sigmoid
+from featherpy.weighting import sigmoid, sigmoid_slope
 
 
 class Visibilities(NamedTuple):
@@ -271,7 +271,7 @@ def feather_weights(
     uv = uv_distance_2d.to_value(u.m)
     centre = feather_centre.to_value(u.m)
     # Approximately convert 1 sigma to the slope of the sigmoid
-    slope = ONE_STD / feather_sigma.to_value(u.m)
+    slope = sigmoid_slope(feather_sigma.to_value(u.m))
     high_res_weights = sigmoid(x=uv, x0=centre, k=slope)
     low_res_weights = sigmoid(x=-uv, x0=-centre, k=slope)
     return high_res_weights, low_res_weights

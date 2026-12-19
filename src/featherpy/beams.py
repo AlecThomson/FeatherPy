@@ -7,8 +7,18 @@ import numpy as np
 from numpy.typing import NDArray
 from radio_beam import Beam
 
-FWHM_TO_SIGMA = 1 / np.sqrt(8 * np.log(2))
-"""Conversion factor from Gaussian FWHM to standard deviation."""
+
+def fwhm_to_sigma(fwhm: u.Quantity) -> u.Quantity:
+    """Standard deviation of a Gaussian with the given full width at half maximum.
+
+    Args:
+        fwhm (u.Quantity): Full width at half maximum
+
+    Returns:
+        u.Quantity: Standard deviation, in the same unit as ``fwhm``
+    """
+    sigma: u.Quantity = fwhm / np.sqrt(8 * np.log(2))
+    return sigma
 
 
 def gaussian_beam_ft(
@@ -29,8 +39,8 @@ def gaussian_beam_ft(
     Returns:
         NDArray: Beam response in the uv-plane
     """
-    sigma_major = beam.major.to_value(u.rad) * FWHM_TO_SIGMA
-    sigma_minor = beam.minor.to_value(u.rad) * FWHM_TO_SIGMA
+    sigma_major = fwhm_to_sigma(beam.major).to_value(u.rad)
+    sigma_minor = fwhm_to_sigma(beam.minor).to_value(u.rad)
     pa = beam.pa.to_value(u.rad)
     # Project (u, v) onto the axes conjugate to the beam's major and minor axes
     u_major = u_lambda * np.sin(pa) + v_lambda * np.cos(pa)
@@ -62,7 +72,7 @@ def beam_uv_cutoff(
     if not 0 < threshold < 1:
         msg = f"threshold must be between 0 and 1 (got {threshold})"
         raise ValueError(msg)
-    sigma_major = beam.major.to_value(u.rad) * FWHM_TO_SIGMA
+    sigma_major = fwhm_to_sigma(beam.major).to_value(u.rad)
     uv_lambda = np.sqrt(-np.log(threshold) / (2 * np.pi**2 * sigma_major**2))
     return uv_lambda * wavelength.to(u.m)
 

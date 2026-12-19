@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 from numpy.typing import NDArray
 from scipy import stats
 
-from featherpy.weighting import ONE_STD, sigmoid
+from featherpy.weighting import sigmoid, sigmoid_slope
 
 
 def plot_feather(
@@ -90,16 +90,16 @@ def plot_feather(
 
     uvdists = np.linspace(0, plot_bound, 1000)
 
-    sigmoid_slope = ONE_STD / feather_sigma.to(u.m).value
+    slope = sigmoid_slope(feather_sigma.to_value(u.m))
 
     ax2.plot(
         uvdists,
-        sigmoid(uvdists, feather_centre.to(u.m).value, sigmoid_slope),
+        sigmoid(uvdists, feather_centre.to(u.m).value, slope),
         label="high resolution",
     )
     ax2.plot(
         uvdists,
-        sigmoid(-uvdists, -feather_centre.to(u.m).value, sigmoid_slope),
+        sigmoid(-uvdists, -feather_centre.to(u.m).value, slope),
         label="low resolution",
     )
 
