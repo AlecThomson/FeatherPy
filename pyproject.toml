@@ -45,7 +45,8 @@ ms = [
 test = [
   "pytest >=6",
   "pytest-cov >=3",
-  "python-casacore>=3.5; platform_system == 'Linux'",
+  # Binary wheels only: building casacore from source needs its C++ libraries
+  "python-casacore>=3.5; platform_system == 'Linux' and platform_machine == 'x86_64' and python_version < '3.15'",
 ]
 dev = [
   "pytest >=6",
