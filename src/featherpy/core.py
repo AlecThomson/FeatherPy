@@ -326,7 +326,7 @@ def get_data_from_fits(
     Returns:
         FitsData: data, beam, wcs
     """
-    logger.info(f"Reading data from {file_path}")
+    logger.info("Reading data from %s", file_path)
     with fits.open(file_path) as hdul:
         hdu = hdul[ext]
         data = hdu.data.squeeze()
@@ -410,7 +410,7 @@ def write_feathered_fits(
         beam (Beam): Beam of the data
         overwrite (bool, optional): Whether to overwrite. Defaults to False.
     """
-    logger.info(f"Writing feathered data to {output_file}")
+    logger.info("Writing feathered data to %s", output_file)
     header = wcs.to_header()
     header = beam.attach_to_header(header)
     data_jy = jansky_per_sr_to_jansky_per_beam(data_jy_sr=feathered_data, beam=beam)
@@ -539,7 +539,7 @@ def feather_from_fits(
             feather_sigma=feather_sigma,
         )
         output_figure = output_file.with_suffix(".png")
-        logger.info(f"Saving feather plot to {output_figure}")
+        logger.info("Saving feather plot to %s", output_figure)
         fig.savefig(output_figure, bbox_inches="tight", dpi=150)
 
     write_feathered_fits(
