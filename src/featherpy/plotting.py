@@ -28,12 +28,12 @@ def plot_feather(
     """Plot the feathering
 
     Args:
-        low_res_vis (NDArray[Any]): Low resolution visibilities
-        high_res_vis (NDArray[Any]): High resolution visibilities
+        low_res_vis (NDArray): Low resolution visibilities
+        high_res_vis (NDArray): High resolution visibilities
         uv_distance_2d (u.Quantity): 2D array of uv distances
-        high_res_weighted (NDArray[Any]): Weighted high resolution visibilities
-        low_res_weighted (NDArray[Any]): Weighted low resolution visibilities
-        feathered_vis (NDArray[Any]): Feathered visibilities
+        high_res_weighted (NDArray): Weighted high resolution visibilities
+        low_res_weighted (NDArray): Weighted low resolution visibilities
+        feathered_vis (NDArray): Feathered visibilities
         feather_centre (u.Quantity): Feather centre (in meters)
         feather_sigma (u.Quantity): Feather sigma (in meters)
         n_uv_bins (int, optional): Number of bins for smoothing. Defaults to 10.

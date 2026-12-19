@@ -73,7 +73,7 @@ def make_beam_fft(
         pix_scale (u.Quantity): Pixel scale (assumed to be the same in x and y)
 
     Returns:
-        NDArray[Any]: Beam FFT array
+        NDArray: Beam FFT array
     """
     beam_image = beam.as_kernel(
         pix_scale, x_size=data_shape[1], y_size=data_shape[0]
@@ -199,8 +199,8 @@ def feather(
     """Feather the data
 
     Args:
-        low_res_data_fft_corr (NDArray[Any]): A 2D array of the low resolution data in the Fourier domain
-        high_res_data_fft (NDArray[Any]): A 2D array of the high resolution data in the Fourier domain
+        low_res_data_fft_corr (NDArray): A 2D array of the low resolution data in the Fourier domain
+        high_res_data_fft (NDArray): A 2D array of the high resolution data in the Fourier domain
         high_res_beam (Beam): The high resolution beam
         uv_distance_2d (u.Quantity): A 2D array of the uv distances
         feather_centre (u.Quantity): The centre of the feathering function (in meters)
