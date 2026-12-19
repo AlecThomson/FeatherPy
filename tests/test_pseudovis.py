@@ -320,7 +320,7 @@ def test_sd_fits_to_ms_roundtrip(tmp_path):
     np.testing.assert_allclose(uvw, pvis.uvw.to_value(u.m))
     np.testing.assert_allclose(weight[:, 0, 0], pvis.weight / 2, rtol=1e-6)
     # Every row is a distinct baseline
-    assert len(set(zip(ant1, ant2))) == len(pvis)
+    assert len(set(zip(ant1, ant2, strict=True))) == len(pvis)
     assert np.all(ant1 < ant2)
 
     with tables.table(f"{ms_path}::SPECTRAL_WINDOW", ack=False) as spw:
