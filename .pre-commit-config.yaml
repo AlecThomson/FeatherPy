@@ -53,7 +53,7 @@ repos:
     hooks:
       - id: mypy
         files: src|tests
-        args: ["--install-types"]
+        args: ["--install-types", "--non-interactive"]
         additional_dependencies:
           - pytest
           - matplotlib
