@@ -39,9 +39,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ms = [
+  "python-casacore>=3.5",
+]
 test = [
   "pytest >=6",
   "pytest-cov >=3",
+  "python-casacore>=3.5; platform_system == 'Linux'",
 ]
 dev = [
   "pytest >=6",
@@ -64,6 +68,7 @@ Changelog = "https://github.com/AlecThomson/FeatherPy/releases"
 
 [project.scripts]
 featherpy = "featherpy.cli:main"
+featherpy-pseudovis = "featherpy.pseudovis_cli:main"
 
 
 [tool.hatch]
@@ -103,7 +108,7 @@ report.exclude_also = [
 
 [tool.mypy]
 files = ["src", "tests"]
-python_version = "3.9"
+python_version = "3.12"  # numpy's stubs need >= 3.12 syntax; the package still supports 3.9
 warn_unused_configs = true
 strict = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
@@ -128,6 +133,7 @@ module = [
   "radio_beam",
   "reproject",
   "scipy",
+  "casacore.*",
 ]
 ignore_missing_imports = true
 
@@ -172,16 +178,6 @@ isort.required-imports = ["from __future__ import annotations"]
 "noxfile.py" = ["T20"]
 
 
-[tool.pylint]
-py-version = "3.9"
-ignore-paths = [".*/_version.py"]
-reports.output-format = "colorized"
-similarities.ignore-imports = "yes"
-messages_control.disable = [
-  "design",
-  "fixme",
-  "line-too-long",
-  "missing-module-docstring",
-  "missing-function-docstring",
-  "wrong-import-position",
-]
+
+[tool.ty.src]
+include = ["src", "tests"]

@@ -119,3 +119,74 @@ Steps:
 - Combine image FFTs as a weighted sum
 - FFT back to the image domain
 - Convert feathered image to Jy/beam
+
+## Pseudo-visibilities for joint imaging
+
+As an alternative to feathering images, a single-dish image can be converted
+into _pseudo-visibilities_ and imaged together with the interferometer data
+(joint deconvolution), for example with
+[WSClean](https://wsclean.readthedocs.io). This needs the optional
+[python-casacore](https://github.com/casacore/python-casacore) dependency to
+write Measurement Sets:
+
+```
+pip install "featherpy[ms]"
+```
+
+Command line:
+
+```
+featherpy-pseudovis sd_image.fits sd_pseudo.ms \
+    --template-ms interferometer.ms \
+    --int-dish-diameter 12 \
+    --sd-rms 0.05
+wsclean -name joint -size 4096 4096 -scale 2asec -weight briggs 0 \
+    -multiscale -niter 100000 -auto-mask 3 -auto-threshold 1 \
+    interferometer.ms sd_pseudo.ms
+```
+
+Python API:
+
+```python
+from featherpy.pseudovis import image_to_pseudo_visibilities, sd_fits_to_ms
+```
+
+The method follows the "total power to visibilities" approach of Koda et al.
+(2011, ApJS, 193, 19; 2019, PASP, 131, 054505):
+
+- Regrid the single-dish image (converted to Jy/sr; K and Jy/beam are supported)
+  onto an orthographic (SIN) grid centred on the phase centre
+- Deconvolve the single-dish beam in the $uv$-plane, out to where its response
+  falls to `--beam-threshold` (default 0.1), with a smooth roll-off beyond
+- Multiply by a Gaussian model of the interferometer primary beam (FWHM
+  `--pb-factor` $\times\,\lambda/D$, default $1.13\,\lambda/D$), so that the
+  pseudo-visibilities measure the same apparent sky as the interferometer
+- Fourier transform, and sample one half of the $uv$-plane on a regular grid out
+  to `--uv-max`. By default this is the deconvolution limit less the width of
+  the primary beam's Fourier transform, so every sample is fully constrained by
+  well-deconvolved single-dish data
+- Write the visibilities ($w = 0$) to a single-channel Measurement Set, using
+  the Measurement Set sign convention, with Stokes I in both parallel-hand
+  correlations
+
+Weights: given the single-dish image noise (`--sd-rms`, in the image's units),
+the noise on each pseudo-visibility is
+$\sigma = \mathrm{rms}\sqrt{\sum A^2\,\Delta\Omega / \Omega_\mathrm{beam}}$ (the
+image rms times the square root of the number of beams in the
+primary-beam-weighted field). Neighbouring samples are correlated, so weights
+are reduced by the number of samples per independent $uv$ cell, keeping the
+total information correct. `--weight-scale` multiplies all weights. Without
+`--sd-rms` all weights are equal to `--weight-scale`.
+
+Things to check:
+
+- The phase centre must match the interferometer data: use `--template-ms` (or
+  `--phase-centre`)
+- The single-dish dish should be larger than the interferometer antennas, so
+  that the deconvolved $uv$-range reaches beyond the primary beam's footprint in
+  the $uv$-plane and overlaps with the shortest baselines
+- The primary beam model is Gaussian and for a single pointing. It is already
+  applied to the pseudo-visibilities, so do not ask WSClean to apply a beam to
+  them (the pseudo-telescope is unknown to EveryBeam)
+- The single-dish image is a single frequency. With `-channels-out` > 1 it
+  contributes to one output channel only

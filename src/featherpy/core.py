@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import astropy.units as u
 import numpy as np
@@ -11,7 +11,7 @@ import reproject as rp
 from astropy.io import fits
 from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
-from numpy.typing import ArrayLike
+from numpy.typing import NDArray
 from radio_beam import Beam
 from scipy import fft
 
@@ -24,9 +24,9 @@ from featherpy.weighting import ONE_STD, sigmoid
 class Visibilities(NamedTuple):
     """Data in the Fourier domain."""
 
-    low_res_data_fft_corr: ArrayLike
+    low_res_data_fft_corr: NDArray[Any]
     """ The low resolution data, deconvolved with the low resolution beam and reconvolved with the high resolution beam. """
-    high_res_data_fft: ArrayLike
+    high_res_data_fft: NDArray[Any]
     """ The high resolution data. """
     uv_distance_2d: u.Quantity
     """ The 2D array of uv distances. """
@@ -48,15 +48,15 @@ class FeatheredData(NamedTuple):
 
     feathered_image: u.Quantity
     """ The feathered image. """
-    feathered_fft: ArrayLike
+    feathered_fft: NDArray[Any]
     """ The feathered data in the Fourier domain. """
-    low_res_fft_weighted: ArrayLike
+    low_res_fft_weighted: NDArray[Any]
     """ The low resolution data in the Fourier domain, weighted for feathering. """
-    high_res_fft_weighted: ArrayLike
+    high_res_fft_weighted: NDArray[Any]
     """ The high resolution data in the Fourier domain, weighted for feathering. """
-    low_res_weights: ArrayLike
+    low_res_weights: NDArray[Any]
     """ The weights for the low resolution data. """
-    high_res_weights: ArrayLike
+    high_res_weights: NDArray[Any]
     """ The weights for the high resolution data. """
 
 
@@ -64,7 +64,7 @@ def make_beam_fft(
     beam: Beam,
     data_shape: tuple[int, int],
     pix_scale: u.Quantity,
-) -> ArrayLike:
+) -> NDArray[Any]:
     """Make the FFT of a beam in the same shape as the data
 
     Args:
@@ -73,13 +73,14 @@ def make_beam_fft(
         pix_scale (u.Quantity): Pixel scale (assumed to be the same in x and y)
 
     Returns:
-        ArrayLike: Beam FFT array
+        NDArray[Any]: Beam FFT array
     """
     beam_image = beam.as_kernel(
         pix_scale, x_size=data_shape[1], y_size=data_shape[0]
     ).array
     beam_image /= beam_image.sum()
-    return fft.fftshift(fft.fft2(beam_image))
+    beam_fft: NDArray[Any] = fft.fftshift(fft.fft2(beam_image))
+    return beam_fft
 
 
 def fft_data(
@@ -187,8 +188,8 @@ def fft_data(
 
 
 def feather(
-    low_res_data_fft_corr: ArrayLike,
-    high_res_data_fft: ArrayLike,
+    low_res_data_fft_corr: NDArray[Any],
+    high_res_data_fft: NDArray[Any],
     high_res_beam: Beam,
     uv_distance_2d: u.Quantity,
     feather_centre: u.Quantity,
@@ -198,8 +199,8 @@ def feather(
     """Feather the data
 
     Args:
-        low_res_data_fft_corr (ArrayLike): A 2D array of the low resolution data in the Fourier domain
-        high_res_data_fft (ArrayLike): A 2D array of the high resolution data in the Fourier domain
+        low_res_data_fft_corr (NDArray[Any]): A 2D array of the low resolution data in the Fourier domain
+        high_res_data_fft (NDArray[Any]): A 2D array of the high resolution data in the Fourier domain
         high_res_beam (Beam): The high resolution beam
         uv_distance_2d (u.Quantity): A 2D array of the uv distances
         feather_centre (u.Quantity): The centre of the feathering function (in meters)
