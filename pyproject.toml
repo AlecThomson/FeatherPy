@@ -8,7 +8,7 @@ name = "FeatherPy"
 authors = [
   { name = "Alec Thomson", email = "alec.thomson@csiro.au" },
 ]
-description = "A python package to combine radio as"
+description = "Combine radio astronomy images in the Fourier domain"
 readme = "README.md"
 requires-python = ">=3.10"
 classifiers = [
@@ -39,9 +39,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ms = [
+  "python-casacore>=3.5",
+]
 test = [
   "pytest >=6",
   "pytest-cov >=3",
+  # Binary wheels only: building casacore from source needs its C++ libraries
+  "python-casacore>=3.5; platform_system == 'Linux' and platform_machine == 'x86_64' and python_version < '3.15'",
 ]
 dev = [
   "pytest >=6",
@@ -64,6 +69,7 @@ Changelog = "https://github.com/AlecThomson/FeatherPy/releases"
 
 [project.scripts]
 featherpy = "featherpy.cli:main"
+featherpy-pseudovis = "featherpy.pseudovis_cli:main"
 
 
 [tool.hatch]
@@ -129,6 +135,7 @@ module = [
   "radio_beam",
   "reproject",
   "scipy",
+  "casacore.*",
 ]
 ignore_missing_imports = true
 
@@ -173,16 +180,6 @@ isort.required-imports = ["from __future__ import annotations"]
 "noxfile.py" = ["T20"]
 
 
-[tool.pylint]
-py-version = "3.10"
-ignore-paths = [".*/_version.py"]
-reports.output-format = "colorized"
-similarities.ignore-imports = "yes"
-messages_control.disable = [
-  "design",
-  "fixme",
-  "line-too-long",
-  "missing-module-docstring",
-  "missing-function-docstring",
-  "wrong-import-position",
-]
+
+[tool.ty.src]
+include = ["src", "tests"]

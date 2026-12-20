@@ -1,7 +1,7 @@
 """
 Copyright (c) 2024 Alec Thomson. All rights reserved.
 
-FeatherPy: A python package to combine radio as
+FeatherPy: Combine radio astronomy images in the Fourier domain
 """
 
 from __future__ import annotations

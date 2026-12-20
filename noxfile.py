@@ -6,10 +6,8 @@ from pathlib import Path
 
 import nox
 
-DIR = Path(__file__).parent.resolve()
-
 nox.needs_version = ">=2024.3.2"
-nox.options.sessions = ["lint", "pylint", "tests"]
+nox.options.sessions = ["lint", "ty", "tests"]
 nox.options.default_venv_backend = "uv|virtualenv"
 
 
@@ -25,16 +23,14 @@ def lint(session: nox.Session) -> None:
 
 
 @nox.session
-def pylint(session: nox.Session) -> None:
+def ty(session: nox.Session) -> None:
     """
-    Run PyLint.
+    Run the ty type checker.
     """
-    # This needs to be installed into the package environment, and is slower
-    # than a pre-commit check
-    session.install(".", "pylint>=3.2")
-    session.run(
-        "pylint", "--ignored-classes=astropy.units", "featherpy", *session.posargs
-    )
+    # ty resolves imports from the environment, so install the package (and the
+    # test dependencies, for type-checking the tests) first
+    session.install(".[test]", "ty")
+    session.run("ty", "check", *session.posargs)
 
 
 @nox.session
@@ -102,7 +98,7 @@ def build(session: nox.Session) -> None:
     Build an SDist and wheel.
     """
 
-    build_path = DIR.joinpath("build")
+    build_path = Path(__file__).parent.resolve() / "build"
     if build_path.exists():
         shutil.rmtree(build_path)
 
