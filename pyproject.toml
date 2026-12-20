@@ -53,12 +53,15 @@ dev = [
   "pytest-cov >=3",
 ]
 docs = [
-  "sphinx>=7.0",
-  "myst_parser>=0.13",
-  "sphinx_copybutton",
-  "sphinx_autodoc_typehints",
-  "furo>=2023.08.17",
-  "sphinx-autoapi",
+  "sphinx>=8.0",
+  "myst-nb>=1.2",
+  "ipykernel",
+  "sphinx-copybutton",
+  "sphinx-argparse>=0.5",
+  "furo>=2024.08.06",
+  "sphinx-autoapi>=3.4",
+  # The pseudo-visibility tutorial writes a Measurement Set
+  "python-casacore>=3.5",
 ]
 
 [project.urls]

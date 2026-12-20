@@ -12,9 +12,10 @@ from featherpy.core import feather_from_fits
 from featherpy.logger import setup_logging
 
 
-def main() -> None:
-    """Command line interface for featherpy."""
+def get_parser() -> argparse.ArgumentParser:
+    """Argument parser for the ``featherpy`` command."""
     parser = argparse.ArgumentParser(
+        prog="featherpy",
         description="Feather two FITS files",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -128,8 +129,12 @@ def main() -> None:
         default=0.1,
         help="Blank pixels where the primary beam is below this",
     )
+    return parser
 
-    args = parser.parse_args()
+
+def main() -> None:
+    """Command line interface for featherpy."""
+    args = get_parser().parse_args()
     setup_logging()
 
     feather_from_fits(
