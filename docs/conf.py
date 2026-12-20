@@ -3,40 +3,58 @@ from __future__ import annotations
 import importlib.metadata
 from typing import Any
 
+from sphinx.ext import intersphinx
+
 project = "FeatherPy"
 copyright = "2024, Alec Thomson"
 author = "Alec Thomson"
 version = release = importlib.metadata.version("featherpy")
 
 extensions = [
-    "myst_parser",
-    "sphinx.ext.autodoc",
+    "myst_nb",
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
     "sphinx.ext.napoleon",
-    "sphinx_autodoc_typehints",
     "sphinx_copybutton",
+    "sphinxarg.ext",
     "autoapi.extension",
 ]
 
 autoapi_type = "python"
 autoapi_dirs = ["../src/featherpy"]
+autoapi_ignore = ["*/_version.py"]
 autoapi_member_order = "groupwise"
 autoapi_keep_files = False
-autoapi_root = "autoapi"
-autoapi_add_toctree_entry = True
+autoapi_root = "api"
+autoapi_add_toctree_entry = False
+autoapi_options = [
+    "members",
+    "undoc-members",
+    "show-inheritance",
+    "show-module-summary",
+    "imported-members",
+]
 
-source_suffix = [".rst", ".md"]
 exclude_patterns = [
     "_build",
     "**.ipynb_checkpoints",
+    "jupyter_execute",
     "Thumbs.db",
     ".DS_Store",
     ".env",
     ".venv",
 ]
 
+# Notebooks (MyST Markdown, see the tutorials) are executed on every build, so
+# the documentation build tests them: any error in a cell fails the build.
+nb_execution_mode = "force"
+nb_execution_raise_on_error = True
+nb_execution_show_tb = True
+nb_execution_timeout = 600
+nb_merge_streams = True
+
 html_theme = "furo"
+html_title = "FeatherPy"
 
 html_theme_options: dict[str, Any] = {
     "footer_icons": [
@@ -58,15 +76,49 @@ html_theme_options: dict[str, Any] = {
 
 myst_enable_extensions = [
     "colon_fence",
+    "dollarmath",
 ]
+myst_heading_anchors = 3
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
+    "numpy": ("https://numpy.org/doc/stable/", None),
+    "astropy": ("https://docs.astropy.org/en/stable/", None),
+    "matplotlib": ("https://matplotlib.org/stable/", None),
+    "radio_beam": ("https://radio-beam.readthedocs.io/en/latest/", None),
 }
 
-nitpick_ignore = [
-    ("py:class", "_io.StringIO"),
-    ("py:class", "_io.BytesIO"),
-]
 
-always_document_param_types = True
+def _resolve_type_alias(app, env, node, contnode):
+    """Resolve the short type names used in docstrings through intersphinx.
+
+    Docstrings name types as they are imported (``u.Quantity``, ``Beam``,
+    ``NDArray``), and some numpy types are documented as data rather than
+    classes, so retry unresolved Python references with the full name and any
+    object type.
+    """
+    if node.get("refdomain") != "py":
+        return None
+    target = node["reftarget"]
+    if target == "optional":  # "(type, optional)" in a docstring
+        return contnode
+    aliases = {
+        "u.Quantity": "astropy.units.Quantity",
+        "u.UnitBase": "astropy.units.UnitBase",
+        "SkyCoord": "astropy.coordinates.SkyCoord",
+        "WCS": "astropy.wcs.WCS",
+        "fits.Header": "astropy.io.fits.Header",
+        "Time": "astropy.time.Time",
+        "Beam": "radio_beam.Beam",
+        "Path": "pathlib.Path",
+        "NDArray": "numpy.typing.NDArray",
+        "plt.Figure": "matplotlib.figure.Figure",
+    }
+    retry = node.deepcopy()
+    retry["reftarget"] = aliases.get(target, target)
+    retry["reftype"] = "obj"
+    return intersphinx.missing_reference(app, env, retry, contnode)
+
+
+def setup(app):
+    app.connect("missing-reference", _resolve_type_alias)

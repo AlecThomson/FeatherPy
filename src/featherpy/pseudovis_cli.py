@@ -17,8 +17,9 @@ from featherpy.utils import parse_bunit
 
 
 def get_parser() -> argparse.ArgumentParser:
-    """Argument parser for featherpy-pseudovis."""
+    """Argument parser for the ``featherpy-pseudovis`` command."""
     parser = argparse.ArgumentParser(
+        prog="featherpy-pseudovis",
         description=(
             "Convert a single-dish FITS image into a Measurement Set of "
             "pseudo-visibilities for joint imaging (e.g. with WSClean)."
